@@ -43,7 +43,8 @@ export interface TokenizerOptions {
    *
    * A closing bracket that doesn't match the innermost open one, or a bracket
    * still open at the end of the input, makes {@link Tokenizer.next} throw a
-   * `SyntaxError`. A closing bracket with no bracket open is plain content.
+   * `SyntaxError`. A closing bracket with no bracket open is not an error: the
+   * quote and delimiter rules apply to it as to any other character.
    *
    * @defaultValue `undefined` (disabled)
    */
