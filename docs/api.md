@@ -1,8 +1,8 @@
 <!-- docs-baseline
-git-commit: 1965f66cc292b39f0ebaecc99952318c3b9555b9
+git-commit: a726f956e85639397903d6080d51ffd1277b69b5
 package-version: 1.10.3
-date: 2026-11-28
-Verify with: git diff 1965f66cc292b39f0ebaecc99952318c3b9555b9..HEAD -- src/
+date: 2026-12-12
+Verify with: git diff a726f956e85639397903d6080d51ffd1277b69b5..HEAD -- src/
 -->
 
 # fast-tokenizer API Documentation
@@ -51,13 +51,13 @@ All options are optional. Defaults are shown below.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `delimiters` | `string \| RegExp` | `/\W/` (any non-word character) | Characters that split tokens. A `string` is treated as a set of individual delimiter characters (`delimiters.includes(c)`); a `RegExp` is tested one character at a time (`delimiters.test(c)`). Global (`g`) and sticky (`y`) flags on a `RegExp` are stripped internally, so `lastIndex` state can't skip consecutive delimiters. |
-| `brackets` | `boolean \| Record<string, string>` | `undefined` (disabled) | Enables bracket-aware tokenization. `true` uses the built-in pairs `{ '[': ']', '(': ')' }`; pass an object to define custom (and multi-character) open/close pairs, e.g. `{ '$(': ')$' }`. Content between a matched pair — including nested pairs and delimiter characters — becomes part of a single token. |
-| `quotes` | `boolean \| string[]` | `undefined` (disabled) | Enables quote-aware tokenization. `true` uses the built-in quote characters `['"', "'", '`']`; pass an array to use custom (and multi-character) quote strings, e.g. `["'''"]`. Content between a matching pair of quote characters is kept together as one token, including delimiter, bracket, and (by default) escape characters. |
-| `escape` | `string \| RegExp \| TokenCallback \| false` | `'\\'` (backslash) | Controls escaping. A `string` or single-char match makes the *next* character literal. A `RegExp` is tested per character. A `TokenCallback` receives `(char, index, input)` and returns whether `char` starts an escape sequence. Pass `false` or `''` to disable escaping entirely. |
+| `brackets` | `boolean \| Record<string, string>` | `undefined` (disabled) | Enables bracket-aware tokenization. `true` uses the built-in pairs `{ '[': ']', '(': ')' }`; pass an object to define custom (and multi-character) open/close pairs, e.g. `{ '$(': ')$' }`. Content between a matched pair — including nested pairs, delimiter and quote characters — becomes part of a single token. A closing bracket with no bracket open is not an error; the quote and delimiter rules apply to it as to any other character. |
+| `quotes` | `boolean \| string[]` | `undefined` (disabled) | Enables quote-aware tokenization. `true` uses the built-in quote characters `['"', "'", '`']`; pass an array to use custom (and multi-character) quote strings, e.g. `["'''"]`. Content between a matching pair of quote characters is kept together as one token, including delimiter, bracket, and (by default) escape characters. A quote still open at the end of the input is not an error: the rest of the input becomes part of the last token. |
+| `escape` | `string \| RegExp \| TokenCallback \| false` | `'\\'` (backslash) | Controls escaping. A `string` or single-char match makes the *next* character literal. A `RegExp` is tested per character; its global (`g`) and sticky (`y`) flags are stripped, as for `delimiters`. A `TokenCallback` receives `(char, index, input)` and returns whether `char` starts an escape sequence. Pass `false` or `''` to disable escaping entirely. An escape character at the very end of the input has nothing to escape and is dropped. |
 | `keepDelimiters` | `boolean \| TokenCallback` | `undefined` (discarded) | Whether the delimiter character is kept (prepended to the *next* token) instead of discarded. Pass a callback to decide per-delimiter. |
 | `keepQuotes` | `boolean \| TokenCallback` | `undefined` (kept) | Whether the surrounding quote characters are included in the token. Pass a callback to decide per-quote-character. Note: unlike `keepDelimiters`/`keepBrackets`, omitting this option keeps the quotes. |
-| `keepBrackets` | `boolean \| TokenCallback` | `undefined` (kept) | Whether the outermost bracket characters are included in the token. Nested (non-outermost) bracket characters are always kept regardless of this setting. Pass a callback to decide per-bracket-character. Note: omitting this option keeps the brackets. |
-| `emptyTokens` | `boolean` | `false` | When `true`, `.next()` returns `''` for consecutive delimiters or a leading/trailing delimiter instead of skipping over them. |
+| `keepBrackets` | `boolean \| TokenCallback` | `undefined` (kept) | Whether the outermost bracket characters are included in the token. Nested (non-outermost) bracket characters are always kept regardless of this setting. Pass a callback to decide per bracket; it is called once for the opening and once for the closing bracket. Note: omitting this option keeps the brackets. |
+| `emptyTokens` | `boolean` | `false` | When `true`, `.next()` returns `''` for consecutive delimiters or a leading/trailing delimiter instead of skipping over them. An empty quoted string (`""` with `keepQuotes: false`) is also returned as `''`. |
 
 > **`keepQuotes` / `keepBrackets` default to "kept", not "discarded".** This differs from
 > `keepDelimiters`, which defaults to discarding the delimiter. Pass `false` explicitly to strip
@@ -107,8 +107,8 @@ interface Tokenizer {
 | Member | Description |
 | --- | --- |
 | `input` | The original (stringified) input passed to `tokenize()`. |
-| `startIndex` | Index in `input` where the current token started. |
-| `curIndex` | Index in `input` of the last character consumed while producing the current token. |
+| `startIndex` | Index in `input` where the scan for the current token began (`0` before the first call). Delimiters skipped before the token are counted in, so the token itself can start later. With `keepDelimiters`, the kept delimiter sits just before this index. |
+| `curIndex` | Index in `input` of the last character consumed while producing the current token, including the delimiter that ended it (`-1` before the first call). |
 | `current` | The last token returned by `next()` (`''` before the first call). |
 | `reset()` | Rewinds the cursor to the beginning of `input`, discarding all internal state (bracket stack, open quote, pending token). |
 | `next()` | Advances to and returns the next token, or `null` once `input` is exhausted. With `emptyTokens: true`, this can return `''` for empty tokens instead of `null` — `null` is only returned once there are no more characters left to consume. |
@@ -138,7 +138,7 @@ namespace tokenize {
 
 ### Errors
 
-`next()` throws a `SyntaxError` in two cases:
+`next()` throws a `SyntaxError` in two cases; `all()`, `join()` and iteration throw it the same way:
 
 - **Mismatched closing bracket** — a closing bracket character is found that doesn't match the
   most recently opened bracket (e.g. `(a]` with default brackets):
@@ -148,7 +148,8 @@ namespace tokenize {
   `SyntaxError: Bracket "(" is not closed`
 
 Unbalanced or mismatched quote characters do **not** throw; an unterminated quoted string
-simply consumes the rest of the input as its content.
+simply consumes the rest of the input as its content. A closing bracket with no bracket open
+does not throw either.
 
 ## `splitString(input, options)`
 
