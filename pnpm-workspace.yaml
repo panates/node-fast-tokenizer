@@ -7,3 +7,10 @@ minimumReleaseAge: 0
 allowBuilds:
   '@swc/core': true
   unrs-resolver: true
+
+# Security fixes for dev-only packages. mocha, c8 (test-exclude) and dpdm still ask for glob 13 and
+# minimatch 10, which have no patched release: glob 14.0.6 and minimatch 11.0.8 carry the fixes.
+# Remove these when those packages move to glob 14.
+overrides:
+  'glob@13': ^14.0.9
+  'minimatch@10': ^11.0.12
