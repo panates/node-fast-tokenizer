@@ -1,5 +1,27 @@
 # Changelog
-<!-- rman:documented-up-to 1cabe9ea9aaf0408564b7928161dde0566ef2ac4 -->
+<!-- rman:documented-up-to 36b969478939d02869e1f14c6d8b3a73bb655e23 -->
+
+## v1.10.4 (2026-12-12)
+
+### 🐛 Bug Fixes
+
+- strip global/sticky flags from a RegExp escape (8c952ee)
+
+### 📚 Documentation
+
+- verify the API docs against 1.10.3 (d3be746)
+- fix the TSDoc warnings and fill the gaps in the API comments (50d54bc)
+- correct what happens to a closing bracket with no bracket open (a726f95)
+- bring the API docs up to date with dev (704def0)
+
+### 🧹 Chores
+
+- take the prettier options from @panates/prettier-config (1632301)
+- **deps:** move the @panates configs to 3.0.0 and update dev dependencies (ee79739)
+- point the links at the renamed panates/node-fast-tokenizer repository (ddbbcdf)
+- **deps:** override glob 13 and minimatch 10 to their patched majors (3c1f5a8)
+
+---
 
 ## v1.10.3 (2026-11-28)
 
