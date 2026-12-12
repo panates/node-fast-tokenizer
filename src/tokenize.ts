@@ -55,18 +55,7 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     options?.delimiters != null
       ? options?.delimiters
       : tokenize.DEFAULT_DELIMITERS;
-  if (
-    delimiters instanceof RegExp &&
-    (delimiters.global || delimiters.sticky)
-  ) {
-    // A global/sticky regexp keeps state in `lastIndex`, which corrupts
-    // per-character `.test()` calls below (it would silently skip every
-    // other match on consecutive delimiters). Strip those flags once here.
-    delimiters = new RegExp(
-      delimiters.source,
-      delimiters.flags.replace(/[gy]/g, ''),
-    );
-  }
+  if (delimiters instanceof RegExp) delimiters = statelessRegExp(delimiters);
   const quotes =
     options?.quotes == null || options?.quotes === false
       ? undefined
@@ -101,7 +90,8 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     const optionsEscape = options.escape;
     if (typeof optionsEscape === 'function') escapeFn = optionsEscape;
     else if (optionsEscape instanceof RegExp) {
-      escapeFn = c => optionsEscape.test(c);
+      const escapeRegExp = statelessRegExp(optionsEscape);
+      escapeFn = c => escapeRegExp.test(c);
     } else if (typeof optionsEscape === 'string' && optionsEscape) {
       escapeFn = c => c === optionsEscape;
     }
@@ -320,6 +310,17 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
       return iterator;
     },
   };
+}
+
+/**
+ * Returns `re` without its global and sticky flags. With either flag, a
+ * regexp keeps state in `lastIndex`, which corrupts the per-character
+ * `.test()` calls: every other match on consecutive characters is skipped.
+ */
+function statelessRegExp(re: RegExp): RegExp {
+  return re.global || re.sticky
+    ? new RegExp(re.source, re.flags.replace(/[gy]/g, ''))
+    : re;
 }
 
 export namespace tokenize {

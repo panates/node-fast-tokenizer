@@ -73,7 +73,8 @@ export interface TokenizerOptions {
    * it can be used to escape a quote character from within a quoted string.
    *
    * - A `string` (single character) or `RegExp` matches the escape character
-   *   itself.
+   *   itself. Global/sticky flags on a `RegExp` are stripped, as for
+   *   `delimiters`.
    * - A {@link TokenCallback} receives `(char, index, input)` and returns
    *   whether `char` starts an escape sequence.
    * - `false` or `''` disables escaping entirely.

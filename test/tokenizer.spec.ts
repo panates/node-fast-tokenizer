@@ -362,5 +362,14 @@ describe('Tokenizer', () => {
       });
       expect(tokenizer.all()).toStrictEqual(['a', '', 'b', '', 'c']);
     });
+
+    it('Should not be affected by global/sticky flags on a RegExp escape', () => {
+      expect(tokenize('a\\b\\c', { escape: /\\/g }).all()).toStrictEqual([
+        'abc',
+      ]);
+      expect(tokenize('a\\b\\c', { escape: /\\/y }).all()).toStrictEqual([
+        'abc',
+      ]);
+    });
   });
 });
