@@ -5,10 +5,17 @@ import type { TokenCallback, Tokenizer, TokenizerOptions } from './types.js';
  * until you call {@link Tokenizer.next}, iterate the tokenizer (`for...of`),
  * or call {@link Tokenizer.all} / {@link Tokenizer.join}.
  *
- * For each character, precedence (highest to lowest) is: escape > a quote
- * character that closes an already-open quote > brackets (only outside a
- * quote) > a quote character that opens a new quote > delimiters > plain
- * content. See {@link TokenizerOptions} for what each option controls.
+ * Each character is handled by the first rule that applies, in this order:
+ *
+ * 1. An escape character (see `escape`), anywhere in the input.
+ * 2. A bracket, but only outside a quote. Inside a bracket pair, quote and
+ *    delimiter characters are plain content.
+ * 3. A quote character: inside a quote, only the one that opened it, which
+ *    closes it; outside a quote, any of them, which opens one.
+ * 4. A delimiter, outside brackets and quotes.
+ * 5. Anything else is plain content.
+ *
+ * See {@link TokenizerOptions} for what each option controls.
  *
  * @param input - The string to tokenize. A falsy value (`undefined`, `null`,
  *   `''`) is treated as `''`; non-string values are coerced with `'' + input`.
@@ -48,18 +55,7 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     options?.delimiters != null
       ? options?.delimiters
       : tokenize.DEFAULT_DELIMITERS;
-  if (
-    delimiters instanceof RegExp &&
-    (delimiters.global || delimiters.sticky)
-  ) {
-    // A global/sticky regexp keeps state in `lastIndex`, which corrupts
-    // per-character `.test()` calls below (it would silently skip every
-    // other match on consecutive delimiters). Strip those flags once here.
-    delimiters = new RegExp(
-      delimiters.source,
-      delimiters.flags.replace(/[gy]/g, ''),
-    );
-  }
+  if (delimiters instanceof RegExp) delimiters = statelessRegExp(delimiters);
   const quotes =
     options?.quotes == null || options?.quotes === false
       ? undefined
@@ -94,7 +90,8 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     const optionsEscape = options.escape;
     if (typeof optionsEscape === 'function') escapeFn = optionsEscape;
     else if (optionsEscape instanceof RegExp) {
-      escapeFn = c => optionsEscape.test(c);
+      const escapeRegExp = statelessRegExp(optionsEscape);
+      escapeFn = c => escapeRegExp.test(c);
     } else if (typeof optionsEscape === 'string' && optionsEscape) {
       escapeFn = c => c === optionsEscape;
     }
@@ -313,6 +310,17 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
       return iterator;
     },
   };
+}
+
+/**
+ * Returns `re` without its global and sticky flags. With either flag, a
+ * regexp keeps state in `lastIndex`, which corrupts the per-character
+ * `.test()` calls: every other match on consecutive characters is skipped.
+ */
+function statelessRegExp(re: RegExp): RegExp {
+  return re.global || re.sticky
+    ? new RegExp(re.source, re.flags.replace(/[gy]/g, ''))
+    : re;
 }
 
 export namespace tokenize {

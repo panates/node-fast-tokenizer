@@ -26,20 +26,27 @@ export interface TokenizerOptions {
    * (`delimiters.test(char)`). Global/sticky flags on a `RegExp` are stripped
    * internally so `RegExp.lastIndex` state can't corrupt consecutive matches.
    *
-   * @default tokenize.DEFAULT_DELIMITERS (`/\W/`, any non-word character)
+   * @defaultValue {@link tokenize.DEFAULT_DELIMITERS} (`/\W/`, any non-word
+   *   character)
    */
   delimiters?: string | RegExp;
 
   /**
    * Enables bracket-aware tokenization. Content between a matched bracket
    * pair — including nested pairs and delimiter characters — becomes part of a
-   * single token. Brackets are not interpreted while inside a quoted string.
+   * single token. Brackets are not interpreted while inside a quoted string,
+   * and quote characters are plain content inside a bracket pair.
    *
-   * `true` uses the built-in pairs ({@link tokenize.DEFAULT_BRACKETS},
-   * `{ '[': ']', '(': ')' }`). Pass an object to define custom (and
+   * `true` uses the built-in pairs ({@link tokenize.DEFAULT_BRACKETS}:
+   * `[` with `]`, `(` with `)`). Pass an object to define custom (and
    * multi-character) open/close pairs, e.g. `{ '$(': ')$' }`.
    *
-   * @default undefined (disabled)
+   * A closing bracket that doesn't match the innermost open one, or a bracket
+   * still open at the end of the input, makes {@link Tokenizer.next} throw a
+   * `SyntaxError`. A closing bracket with no bracket open is not an error: the
+   * quote and delimiter rules apply to it as to any other character.
+   *
+   * @defaultValue `undefined` (disabled)
    */
   brackets?: boolean | Record<string, string>;
 
@@ -48,12 +55,15 @@ export interface TokenizerOptions {
    * characters is kept together as one token, including delimiter, bracket,
    * and (by default) escape characters. Only the quote character that matches
    * the one currently open can close it — a different quote character
-   * encountered inside an open quote is treated as literal content.
+   * encountered inside an open quote is treated as literal content. A quote
+   * still open at the end of the input is not an error: the rest of the
+   * input becomes part of the last token.
    *
-   * `true` uses the built-in quote characters ({@link tokenize.DEFAULT_QUOTES},
-   * `['"', "'", '`']`). Pass an array to use custom quote strings.
+   * `true` uses the built-in quote characters ({@link tokenize.DEFAULT_QUOTES}:
+   * the double quote, the single quote and the backtick). Pass an array to
+   * use custom, and multi-character, quote strings, e.g. `["'''"]`.
    *
-   * @default undefined (disabled)
+   * @defaultValue `undefined` (disabled)
    */
   quotes?: boolean | string[];
 
@@ -64,12 +74,16 @@ export interface TokenizerOptions {
    * it can be used to escape a quote character from within a quoted string.
    *
    * - A `string` (single character) or `RegExp` matches the escape character
-   *   itself.
+   *   itself. Global/sticky flags on a `RegExp` are stripped, as for
+   *   `delimiters`.
    * - A {@link TokenCallback} receives `(char, index, input)` and returns
    *   whether `char` starts an escape sequence.
    * - `false` or `''` disables escaping entirely.
    *
-   * @default '\\' (backslash)
+   * An escape character at the very end of the input has nothing to escape
+   * and is dropped.
+   *
+   * @defaultValue `'\\'` (backslash)
    */
   escape?: string | RegExp | TokenCallback | false;
 
@@ -78,7 +92,7 @@ export interface TokenizerOptions {
    * instead of being discarded. Pass a {@link TokenCallback} to decide
    * per-delimiter.
    *
-   * @default undefined (discarded)
+   * @defaultValue `undefined` (discarded)
    */
   keepDelimiters?: boolean | TokenCallback;
 
@@ -89,27 +103,30 @@ export interface TokenizerOptions {
    * Unlike {@link TokenizerOptions.keepDelimiters}, omitting this option
    * keeps the quotes rather than discarding them.
    *
-   * @default undefined (kept)
+   * @defaultValue `undefined` (kept)
    */
   keepQuotes?: boolean | TokenCallback;
 
   /**
    * Whether the outermost bracket characters are included in the token.
    * Nested (non-outermost) bracket characters are always kept regardless of
-   * this setting. Pass a {@link TokenCallback} to decide per-bracket-character.
+   * this setting. Pass a {@link TokenCallback} to decide per bracket; it is
+   * called once for the opening and once for the closing bracket.
    *
    * Unlike {@link TokenizerOptions.keepDelimiters}, omitting this option
    * keeps the brackets rather than discarding them.
    *
-   * @default undefined (kept)
+   * @defaultValue `undefined` (kept)
    */
   keepBrackets?: boolean | TokenCallback;
 
   /**
    * When `true`, {@link Tokenizer.next} returns `''` for consecutive
    * delimiters or a leading/trailing delimiter instead of skipping over them.
+   * An empty quoted string (`""` with `keepQuotes: false`) is also returned as
+   * `''` instead of being skipped.
    *
-   * @default false
+   * @defaultValue `false`
    */
   emptyTokens?: boolean;
 }
@@ -128,12 +145,18 @@ export interface Tokenizer {
   /** The original input string being tokenized (coerced to a string). */
   readonly input: string;
 
-  /** Index in {@link Tokenizer.input} where the current token started. */
+  /**
+   * Index in {@link Tokenizer.input} where the scan for the current token
+   * began (`0` before the first call). Delimiters skipped before the token
+   * are counted in, so the token itself can start later. With
+   * `keepDelimiters`, the kept delimiter sits just before this index.
+   */
   readonly startIndex: number;
 
   /**
    * Index in {@link Tokenizer.input} of the last character consumed while
-   * producing the current token.
+   * producing the current token, including the delimiter that ended it
+   * (`-1` before the first call).
    */
   readonly curIndex: number;
 
@@ -152,18 +175,25 @@ export interface Tokenizer {
    * @returns The next token, or `null` once the input is exhausted. With
    *   `emptyTokens: true`, `''` can be returned for an empty token — `null`
    *   is only returned once there are no more characters left to consume.
-   * @throws {SyntaxError} If a closing bracket doesn't match the most
+   * @throws `SyntaxError` if a closing bracket doesn't match the most
    *   recently opened one, or the input ends with an unclosed bracket.
    */
   next(): string | null;
 
-  /** Drains the remaining tokens into an array. */
+  /**
+   * Drains the remaining tokens into an array.
+   *
+   * @returns The tokens from the cursor position to the end of the input.
+   * @throws `SyntaxError` in the same cases as {@link Tokenizer.next}.
+   */
   all(): string[];
 
   /**
    * Drains the remaining tokens and joins them into a single string.
    *
    * @param separator - Placed between tokens. Defaults to `''`.
+   * @returns The remaining tokens joined with `separator`.
+   * @throws `SyntaxError` in the same cases as {@link Tokenizer.next}.
    */
   join(separator?: string): string;
 
