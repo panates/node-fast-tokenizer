@@ -5,10 +5,17 @@ import type { TokenCallback, Tokenizer, TokenizerOptions } from './types.js';
  * until you call {@link Tokenizer.next}, iterate the tokenizer (`for...of`),
  * or call {@link Tokenizer.all} / {@link Tokenizer.join}.
  *
- * For each character, precedence (highest to lowest) is: escape > a quote
- * character that closes an already-open quote > brackets (only outside a
- * quote) > a quote character that opens a new quote > delimiters > plain
- * content. See {@link TokenizerOptions} for what each option controls.
+ * Each character is handled by the first rule that applies, in this order:
+ *
+ * 1. An escape character (see `escape`), anywhere in the input.
+ * 2. A bracket, but only outside a quote. Inside a bracket pair, quote and
+ *    delimiter characters are plain content.
+ * 3. A quote character: inside a quote, only the one that opened it, which
+ *    closes it; outside a quote, any of them, which opens one.
+ * 4. A delimiter, outside brackets and quotes.
+ * 5. Anything else is plain content.
+ *
+ * See {@link TokenizerOptions} for what each option controls.
  *
  * @param input - The string to tokenize. A falsy value (`undefined`, `null`,
  *   `''`) is treated as `''`; non-string values are coerced with `'' + input`.
