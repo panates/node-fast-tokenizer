@@ -1,8 +1,8 @@
 <!-- docs-baseline
-git-commit: a726f956e85639397903d6080d51ffd1277b69b5
-package-version: 1.10.3
-date: 2026-12-12
-Verify with: git diff a726f956e85639397903d6080d51ffd1277b69b5..HEAD -- src/
+git-commit: 790bccd7406160a0aa82c3fd1398539c3740d60d
+package-version: 1.10.4
+date: 2026-12-28
+Verify with: git diff 790bccd7406160a0aa82c3fd1398539c3740d60d..HEAD -- src/
 -->
 
 # fast-tokenizer API Documentation
@@ -51,8 +51,8 @@ All options are optional. Defaults are shown below.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `delimiters` | `string \| RegExp` | `/\W/` (any non-word character) | Characters that split tokens. A `string` is treated as a set of individual delimiter characters (`delimiters.includes(c)`); a `RegExp` is tested one character at a time (`delimiters.test(c)`). Global (`g`) and sticky (`y`) flags on a `RegExp` are stripped internally, so `lastIndex` state can't skip consecutive delimiters. |
-| `brackets` | `boolean \| Record<string, string>` | `undefined` (disabled) | Enables bracket-aware tokenization. `true` uses the built-in pairs `{ '[': ']', '(': ')' }`; pass an object to define custom (and multi-character) open/close pairs, e.g. `{ '$(': ')$' }`. Content between a matched pair — including nested pairs, delimiter and quote characters — becomes part of a single token. A closing bracket with no bracket open is not an error; the quote and delimiter rules apply to it as to any other character. |
-| `quotes` | `boolean \| string[]` | `undefined` (disabled) | Enables quote-aware tokenization. `true` uses the built-in quote characters `['"', "'", '`']`; pass an array to use custom (and multi-character) quote strings, e.g. `["'''"]`. Content between a matching pair of quote characters is kept together as one token, including delimiter, bracket, and (by default) escape characters. A quote still open at the end of the input is not an error: the rest of the input becomes part of the last token. |
+| `brackets` | `boolean \| Record<string, string>` | `undefined` (disabled) | Enables bracket-aware tokenization. `true` uses the built-in pairs `{ '[': ']', '(': ')' }`; pass an object to define custom (and multi-character) open/close pairs, e.g. `{ '$(': ')$' }`. An opening bracket can't be an empty string. Content between a matched pair — including nested pairs, delimiter and quote characters — becomes part of a single token. A closing bracket with no bracket open is not an error; the quote and delimiter rules apply to it as to any other character. |
+| `quotes` | `boolean \| string[]` | `undefined` (disabled) | Enables quote-aware tokenization. `true` uses the built-in quote characters `['"', "'", '`']`; pass an array to use custom (and multi-character) quote strings, e.g. `["'''"]`. A quote string can't be empty. Content between a matching pair of quote characters is kept together as one token, including delimiter, bracket, and (by default) escape characters. A quote still open at the end of the input is not an error: the rest of the input becomes part of the last token. |
 | `escape` | `string \| RegExp \| TokenCallback \| false` | `'\\'` (backslash) | Controls escaping. A `string` or single-char match makes the *next* character literal. A `RegExp` is tested per character; its global (`g`) and sticky (`y`) flags are stripped, as for `delimiters`. A `TokenCallback` receives `(char, index, input)` and returns whether `char` starts an escape sequence. Pass `false` or `''` to disable escaping entirely. An escape character at the very end of the input has nothing to escape and is dropped. |
 | `keepDelimiters` | `boolean \| TokenCallback` | `undefined` (discarded) | Whether the delimiter character is kept (prepended to the *next* token) instead of discarded. Pass a callback to decide per-delimiter. |
 | `keepQuotes` | `boolean \| TokenCallback` | `undefined` (kept) | Whether the surrounding quote characters are included in the token. Pass a callback to decide per-quote-character. Note: unlike `keepDelimiters`/`keepBrackets`, omitting this option keeps the quotes. |
@@ -150,6 +150,10 @@ namespace tokenize {
 Unbalanced or mismatched quote characters do **not** throw; an unterminated quoted string
 simply consumes the rest of the input as its content. A closing bracket with no bracket open
 does not throw either.
+
+`tokenize()` itself throws a `TypeError` when `quotes` contains an empty string
+(`TypeError: A quote can not be an empty string`) or `brackets` has an empty opening bracket
+(`TypeError: An opening bracket can not be an empty string`).
 
 ## `splitString(input, options)`
 

@@ -338,6 +338,69 @@ describe('Tokenizer', () => {
     });
   });
 
+  describe('Empty quote and bracket strings', () => {
+    it('Should throw if a quote is an empty string', () => {
+      expect(() => tokenize('a b', { quotes: ['"', ''] })).toThrow(
+        new TypeError('A quote can not be an empty string'),
+      );
+    });
+
+    it('Should throw if an opening bracket is an empty string', () => {
+      expect(() => tokenize('a b', { brackets: { '': ')' } })).toThrow(
+        new TypeError('An opening bracket can not be an empty string'),
+      );
+    });
+  });
+
+  describe('Long input', () => {
+    // Long enough for the table of plain characters to be used.
+    const repeat = (s: string) => s.repeat(100);
+    const times = (x: string[]) => Array(100).fill(x).flat();
+
+    it('Should split long input the same way as short input', () => {
+      for (const s of ['Hello world. ', 'ab\\ c, d', 'ğü şı,x_1 😀 ']) {
+        const long = repeat(`${s}|`);
+        const short = tokenize(`${s}|`).all();
+        expect(tokenize(long).all()).toStrictEqual(times(short));
+      }
+    });
+
+    it('Should apply quotes and brackets in long input', () => {
+      expect(
+        tokenize(repeat(`a,"b,c",(d,[e]),`), {
+          delimiters: ',',
+          quotes: true,
+          brackets: true,
+          keepQuotes: false,
+        }).all(),
+      ).toStrictEqual(times(['a', 'b,c', '(d,[e])']));
+    });
+
+    it('Should apply multi-character quotes and brackets in long input', () => {
+      expect(
+        tokenize(repeat(`'x '''a b''' $(c d)$ `), {
+          delimiters: ' ',
+          quotes: ["'''"],
+          brackets: { '$(': ')$' },
+        }).all(),
+      ).toStrictEqual(times(["'x", "'''a b'''", '$(c d)$']));
+    });
+
+    it('Should call an escape callback for every character', () => {
+      const input = repeat('abc ');
+      let calls = 0;
+      tokenize(input, { escape: () => ++calls < 0 }).all();
+      expect(calls).toStrictEqual(input.length);
+    });
+
+    it('Should return a last token that ends with plain characters', () => {
+      const tokenizer = tokenize(`${repeat('ab ')}end`);
+      const tokens = tokenizer.all();
+      expect(tokens[tokens.length - 1]).toStrictEqual('end');
+      expect(tokenizer.curIndex).toStrictEqual(302);
+    });
+  });
+
   describe('Known issues', () => {
     it('Should not treat bracket characters inside a quoted string as structural brackets', () => {
       const tokenizer = tokenize('"a(b" rest', {

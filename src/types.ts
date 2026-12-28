@@ -40,6 +40,7 @@ export interface TokenizerOptions {
    * `true` uses the built-in pairs ({@link tokenize.DEFAULT_BRACKETS}:
    * `[` with `]`, `(` with `)`). Pass an object to define custom (and
    * multi-character) open/close pairs, e.g. `{ '$(': ')$' }`.
+   * An opening bracket can't be an empty string.
    *
    * A closing bracket that doesn't match the innermost open one, or a bracket
    * still open at the end of the input, makes {@link Tokenizer.next} throw a
@@ -62,6 +63,7 @@ export interface TokenizerOptions {
    * `true` uses the built-in quote characters ({@link tokenize.DEFAULT_QUOTES}:
    * the double quote, the single quote and the backtick). Pass an array to
    * use custom, and multi-character, quote strings, e.g. `["'''"]`.
+   * A quote string can't be empty.
    *
    * @defaultValue `undefined` (disabled)
    */
