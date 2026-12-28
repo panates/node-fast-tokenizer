@@ -1,5 +1,21 @@
 # Changelog
-<!-- rman:documented-up-to 36b969478939d02869e1f14c6d8b3a73bb655e23 -->
+<!-- rman:documented-up-to d503e0bca75b917982070cb45f64c08e1fa378ef -->
+
+## v1.10.5 (2026-12-28)
+
+### 🐛 Bug Fixes
+
+- reject an empty string as a quote or an opening bracket (09defc2)
+
+### ⚡ Performance and Optimizations
+
+- skip runs of plain characters and cache the delimiter test (790bccd)
+
+### 📚 Documentation
+
+- add the empty quote and bracket errors to the API docs (b40bea1)
+
+---
 
 ## v1.10.4 (2026-12-12)
 
