@@ -338,6 +338,20 @@ describe('Tokenizer', () => {
     });
   });
 
+  describe('Empty quote and bracket strings', () => {
+    it('Should throw if a quote is an empty string', () => {
+      expect(() => tokenize('a b', { quotes: ['"', ''] })).toThrow(
+        new TypeError('A quote can not be an empty string'),
+      );
+    });
+
+    it('Should throw if an opening bracket is an empty string', () => {
+      expect(() => tokenize('a b', { brackets: { '': ')' } })).toThrow(
+        new TypeError('An opening bracket can not be an empty string'),
+      );
+    });
+  });
+
   describe('Known issues', () => {
     it('Should not treat bracket characters inside a quoted string as structural brackets', () => {
       const tokenizer = tokenize('"a(b" rest', {

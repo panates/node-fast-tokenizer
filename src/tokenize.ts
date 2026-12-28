@@ -21,6 +21,8 @@ import type { TokenCallback, Tokenizer, TokenizerOptions } from './types.js';
  *   `''`) is treated as `''`; non-string values are coerced with `'' + input`.
  * @param options - See {@link TokenizerOptions}.
  * @returns A {@link Tokenizer} cursor over `input`.
+ * @throws `TypeError` if `quotes` or the opening side of `brackets` contains
+ *   an empty string.
  *
  * @example
  * ```ts
@@ -62,6 +64,9 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
       : Array.isArray(options.quotes)
         ? options.quotes
         : tokenize.DEFAULT_QUOTES;
+  if (quotes?.includes('')) {
+    throw new TypeError('A quote can not be an empty string');
+  }
   const quotesSingleChar = !!quotes && quotes.every(x => x.length === 1);
 
   const brackets =
@@ -77,6 +82,9 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
       bracketsL.push(l);
       bracketsR.push(r);
     }
+  }
+  if (bracketsL.includes('')) {
+    throw new TypeError('An opening bracket can not be an empty string');
   }
   const bracketsSingleChar =
     bracketsL.every(x => x.length === 1) &&
