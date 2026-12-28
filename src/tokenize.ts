@@ -1,6 +1,12 @@
 import type { TokenCallback, Tokenizer, TokenizerOptions } from './types.js';
 
 /**
+ * Inputs shorter than this are scanned without the table of plain
+ * characters: building the table costs more than it saves there.
+ */
+const PLAIN_TABLE_MIN_LENGTH = 256;
+
+/**
  * Creates a lazy {@link Tokenizer} cursor over `input`. No scanning happens
  * until you call {@link Tokenizer.next}, iterate the tokenizer (`for...of`),
  * or call {@link Tokenizer.all} / {@link Tokenizer.join}.
@@ -90,6 +96,14 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     bracketsL.every(x => x.length === 1) &&
     bracketsR.every(x => x.length === 1);
 
+  let isDelimiter: (char: string) => boolean;
+  if (delimiters instanceof RegExp) isDelimiter = asciiCachedTest(delimiters);
+  else {
+    const delimiterChars = delimiters;
+    isDelimiter = char =>
+      typeof delimiterChars === 'string' && delimiterChars.includes(char);
+  }
+
   const emptyTokens = !!options?.emptyTokens;
   let escapeFn: TokenCallback | undefined;
   if (options?.escape == null) {
@@ -105,6 +119,32 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
     }
   }
 
+  // For each ASCII code: 0 not looked up yet, 1 plain, 2 special. A plain
+  // character can't start any rule, so `next()` steps over runs of them. An
+  // escape callback has to see every character, and an empty closing bracket
+  // matches everywhere, so neither can use the table.
+  const plainTable =
+    len >= PLAIN_TABLE_MIN_LENGTH &&
+    typeof options?.escape !== 'function' &&
+    !bracketsR.includes('')
+      ? new Uint8Array(128)
+      : undefined;
+  const isPlain = (table: Uint8Array, code: number): boolean => {
+    if (!table[code]) {
+      const char = String.fromCharCode(code);
+      const startsWithChar = (x: string) => x[0] === char;
+      table[code] =
+        escapeFn?.(char, 0, char) ||
+        bracketsL.some(startsWithChar) ||
+        bracketsR.some(startsWithChar) ||
+        quotes?.some(startsWithChar) ||
+        isDelimiter(char)
+          ? 2
+          : 1;
+    }
+    return table[code] === 1;
+  };
+
   let index = 0;
   let curIndex = 0;
   let startIndex = 0;
@@ -116,7 +156,6 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
   let current = '';
   let token = '';
   let c = '';
-  let _next = '';
   let bracketStack: number[] = [];
   let quoteString = '';
   // Set when (with `emptyTokens`) a delimiter is the last character of the
@@ -155,21 +194,30 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
       token = '';
       bracketStack = [];
       quoteString = '';
-      _next = '';
       trailingEmpty = false;
     },
 
     next() {
       startIndex = index;
       while (index < len) {
+        if (plainTable) {
+          let code: number;
+          while (
+            index < len &&
+            (code = input.charCodeAt(index)) < 128 &&
+            (plainTable[code] === 1 || isPlain(plainTable, code))
+          ) {
+            index++;
+          }
+          if (index >= len) break;
+        }
         curIndex = index;
         c = input.charAt(index++);
-        _next = escapeFn ? input.charAt(index) : '';
 
         // Escaping
         if (escapeFn && escapeFn(c, curIndex, input)) {
           flush(curIndex);
-          token += _next;
+          token += input.charAt(index);
           index++;
           segStart = index;
           continue;
@@ -251,11 +299,7 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
           continue;
         }
 
-        if (
-          delimiters &&
-          ((typeof delimiters === 'string' && delimiters.includes(c)) ||
-            (delimiters instanceof RegExp && delimiters.test(c)))
-        ) {
+        if (isDelimiter(c)) {
           flush(curIndex);
           current = token;
           segStart = index;
@@ -285,18 +329,13 @@ export function tokenize(input: string, options?: TokenizerOptions): Tokenizer {
 
     all(): string[] {
       const arr: string[] = [];
-      for (const x of this) {
-        arr.push(x);
-      }
+      let x: string | null;
+      while ((x = this.next()) != null) arr.push(x);
       return arr;
     },
 
     join(separator?: string): string {
-      const arr: string[] = [];
-      for (const x of this) {
-        arr.push(x);
-      }
-      return arr.join(separator || '');
+      return this.all().join(separator || '');
     },
 
     [Symbol.iterator]() {
@@ -329,6 +368,26 @@ function statelessRegExp(re: RegExp): RegExp {
   return re.global || re.sticky
     ? new RegExp(re.source, re.flags.replace(/[gy]/g, ''))
     : re;
+}
+
+const asciiCaches = new WeakMap<RegExp, Uint8Array>();
+
+/**
+ * Returns a per-character test for `re` that remembers the results for ASCII
+ * characters. The results are shared by every tokenizer that uses the same
+ * `RegExp` object, and `re` must have no global or sticky flag.
+ */
+function asciiCachedTest(re: RegExp): (char: string) => boolean {
+  let cache = asciiCaches.get(re);
+  if (!cache) asciiCaches.set(re, (cache = new Uint8Array(128)));
+  const results = cache;
+  return char => {
+    const code = char.charCodeAt(0);
+    if (code > 127) return re.test(char);
+    // 0 not tested yet, 1 no match, 2 match.
+    if (!results[code]) results[code] = re.test(char) ? 2 : 1;
+    return results[code] === 2;
+  };
 }
 
 export namespace tokenize {
